@@ -1,0 +1,43 @@
+## Interface: 11200
+## Title: EqDB
+## Notes: Item, loot and instance database for OctoWoW: Atlas-CFM, AtlasLoot data, the embedded pfQuest loot snapshot, the octowow.st item list, the item browser and a public lookup API.
+## Version: 1.0.0
+## Author: Equadis
+## X-License: GPL-3.0-or-later
+## X-AtlasCFM-Version: 1.70
+## Dependencies: EqUI
+## SavedVariables: AtlasCFMOptions
+## SavedVariablesPerCharacter: AtlasCFMCharDB, AtlasLootCharDB
+
+Libs\AceLibrary\AceLibrary.lua
+Libs\AceOO\AceOO-2.0.lua
+Libs\AceEvent\AceEvent-2.0.lua
+Libs\AceDB\AceDB-2.0.lua
+Libs\AceLocale\AceLocale-2.2.lua
+Libs\AceAddon\AceAddon-2.0.lua
+Libs\Dewdrop\Dewdrop-2.0.lua
+Locale\Locale.xml
+Sets\Sets.xml
+Crafting\Crafting.xml
+PvP\PvP.xml
+WorldEvents\WorldEvents.xml
+Factions\Factions.xml
+Instances\Instances.xml
+WorldBosses\WorldBosses.xml
+TableRegister\TableRegister.xml
+
+CFMAtlas\AtlasInit.xml
+CFMLoot\LootInit.xml
+CFMQuest\QuestInit.xml
+
+# embedded vanilla vendor sell values; live/learned server values override these
+data\vendor_sell.lua
+# generated ordinary-world loot snapshot (pfQuest + pfQuest-turtle)
+data\pfquest_loot.lua
+# generated OctoWow item names, from the server's own database
+data\octowow_items.lua
+
+modules\itemdatabase.lua
+modules\itembrowser.lua
+api.lua
+Bindings.xml

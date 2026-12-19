@@ -138,3 +138,68 @@ function API.OpenLootFor(unitId, name)
     if name and m.SearchFor then return m:SearchFor(name) and true or false end
     return m:OpenBrowser(nil, name) and true or false
 end
+
+-- ---------------------------------------------------------------------------
+-- Ctrl + Alt + click on an item, anywhere, opens it in the database.
+-- ---------------------------------------------------------------------------
+
+-- `item` is an id, an item link or an exact name; `text` is a link's visible text
+-- "[Name]", used when the client has not cached the item yet.
+function API.OpenItem(item, text)
+    local name = API.ItemInfo(item)
+    if not name and text then
+        local _, _, inner = string.find(text, "%[(.-)%]")
+        name = inner
+    end
+    if not name and type(item) == "string" then
+        local _, _, inner = string.find(item, "%[(.-)%]")
+        name = inner
+    end
+    if not name then return false end
+    return API.SearchFor(name)
+end
+
+local function chorded()
+    return IsControlKeyDown and IsAltKeyDown and IsControlKeyDown() and IsAltKeyDown()
+end
+
+-- One wrapper per item button handler: with Ctrl and Alt held and an item under
+-- the click, open the database and swallow the click; otherwise the handler runs
+-- exactly as before. `itemOf(a, b)` answers the item's link for that button.
+local function ChordClick(name, itemOf)
+    local env = getfenv(0)
+    local original = env[name]
+    if type(original) ~= "function" then return end
+    env[name] = function(a, b, c)
+        if chorded() then
+            local ok, link, text = pcall(itemOf, a, b)
+            if ok and link and API.OpenItem(link, text) then return end
+        end
+        return original(a, b, c)
+    end
+end
+
+local function BagLink(button)
+    local slot = this
+    if not (slot and slot.GetParent and slot:GetParent() and GetContainerItemLink) then return nil end
+    return GetContainerItemLink(slot:GetParent():GetID(), slot:GetID())
+end
+
+ChordClick("ContainerFrameItemButton_OnClick", BagLink)
+ChordClick("BankFrameItemButton_OnClick", function()
+    return GetContainerItemLink and GetContainerItemLink(-1, this:GetID())
+end)
+ChordClick("PaperDollItemSlotButton_OnClick", function()
+    return GetInventoryItemLink and GetInventoryItemLink("player", this:GetID())
+end)
+ChordClick("LootButton_OnClick", function()
+    return GetLootSlotLink and this.slot and GetLootSlotLink(this.slot)
+end)
+ChordClick("MerchantItemButton_OnClick", function()
+    return GetMerchantItemLink and GetMerchantItemLink(this:GetID())
+end)
+-- item links in chat, quest text and other windows
+ChordClick("SetItemRef", function(link, text)
+    if link and string.find(link, "^item:") then return link, text end
+    return nil
+end)

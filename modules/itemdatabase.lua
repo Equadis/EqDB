@@ -273,6 +273,29 @@ function M.QuestItemClass()
     return "Quest"
 end
 
+--[==[ **A drop row is one string, not a table of numbers.**
+
+     "item,chance,item,chance,..." instead of `{item, chance, ...}`. Six thousand
+     rows and a third of a million numbers: as tables that is a header and
+     sixteen bytes a number, as strings it is the characters. It halved what the
+     data file costs to hold, and a row is read only when somebody asks about its
+     mob or the index pass reaches it. `into` is a scratch table to fill, so a
+     caller walking every row allocates none. A table row (an older data file)
+     is handed back as it is. ]==]
+function M.UnpackLootRow(row, into)
+    if type(row) ~= "string" then return row end
+
+    into = into or {}
+    local n = 0
+    for number in string.gfind(row, "[^,]+") do
+        n = n + 1
+        into[n] = tonumber(number)
+    end
+    for i = table.getn(into), n + 1, -1 do into[i] = nil end
+
+    return into
+end
+
 function M:EmbeddedLoot(kind, sourceId)
     local db = self:EmbeddedDB()
     local rows = db and db[kind]
@@ -280,6 +303,7 @@ function M:EmbeddedLoot(kind, sourceId)
     if type(rows) ~= "table" or not sourceId then return nil end
 
     local packed = foreignById(rows, sourceId)
+    if type(packed) == "string" then packed = M.UnpackLootRow(packed) end
     if type(packed) ~= "table" then return nil end
 
     local cacheKey = kind == "objects" and "embeddedObjectLootCache" or "embeddedUnitLootCache"
@@ -293,7 +317,7 @@ function M:EmbeddedLoot(kind, sourceId)
     while i <= count do
         local itemId = normalizedId(packed[i])
         local chance = tonumber(packed[i + 1])
-        if itemId and chance and chance > 0 then loot[itemId] = chance end
+        if itemId and chance and chance > 0 and not RETIRED_DROPS[itemId] then loot[itemId] = chance end
         i = i + 2
     end
 
@@ -516,6 +540,24 @@ function M:AddPfDrop(unitId, itemId, chance)
     if not unitId or not itemId or not chance or chance <= 0 then return end
     if RETIRED_DROPS[itemId] then return end
 
+    --[[ **The embedded source already holds every unit's drops, packed.**
+         `EmbeddedLoot` reads a unit's pool straight from it, so a second copy
+         keyed the other way round -- one table per unit, 300 thousand entries
+         -- bought nothing but memory, garbage while it grew, and a longer
+         collection for as long as the game ran. Only the reverse index (item
+         to its sources) cannot be answered without being built, so that is
+         all a lean build makes. ]]--
+    if self.leanIndex then
+        local byItem = self.itemUnits[itemId]
+        if not byItem then
+            byItem = {}
+            self.itemUnits[itemId] = byItem
+        end
+        local previous = byItem[unitId]
+        if not previous or chance > previous then byItem[unitId] = chance end
+        return
+    end
+
     self.unitLoot[unitId] = self.unitLoot[unitId] or {}
 
     local old = self.unitLoot[unitId][itemId]
@@ -540,6 +582,18 @@ function M:AddPfObjectDrop(objectId, itemId, chance)
     chance = tonumber(chance)
 
     if not objectId or not itemId or not chance or chance <= 0 then return end
+
+    if self.leanIndex then
+        self.itemObjects = self.itemObjects or {}
+        local byItem = self.itemObjects[itemId]
+        if not byItem then
+            byItem = {}
+            self.itemObjects[itemId] = byItem
+        end
+        local previous = byItem[objectId]
+        if not previous or chance > previous then byItem[objectId] = chance end
+        return
+    end
 
     self.objectLoot = self.objectLoot or {}
     self.objectLoot[objectId] = self.objectLoot[objectId] or {}
@@ -612,6 +666,7 @@ function M:BeginPfQuestIndex()
         self.itemSourceCount = {}
         self.itemUnits = {}
         self.itemObjects = {}
+        self.leanIndex = true
         self.buildMode = "embedded_units"
         self.buildData = embedded.units
         self.buildObjectData = embedded.objects
@@ -637,6 +692,7 @@ function M:BeginPfQuestIndex()
     self.itemSourceCount = {}
     self.itemUnits = {}
     self.itemObjects = {}
+    self.leanIndex = nil
     self.buildMode = "pfquest"
     self.buildData = items
     self.buildKey = nil
@@ -711,6 +767,10 @@ function M:BuildPfQuestChunk(limit)
             end
 
             self.buildKey = sourceId
+            if type(packed) == "string" then
+                self.buildScratch = self.buildScratch or {}
+                packed = M.UnpackLootRow(packed, self.buildScratch)
+            end
             if type(packed) == "table" then
                 local count = table.getn(packed)
                 local i = 1

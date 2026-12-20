@@ -1830,6 +1830,27 @@ function M:SelectBrowserItem(item)
     if not name then name = self:ItemInfo(item.id) end
     f.rightHead:SetText("Sources for " .. tostring(name or ("Item " .. item.id)))
     self:RefreshBrowserSourceRows()
+    self:AwaitSourceIndex()
+end
+
+--[[ Crafted and quest sources come from an index built a little at a time after
+     login. Until it finishes, an empty list means "not yet", so say that and
+     redraw when it lands. ]]--
+function M:AwaitSourceIndex()
+    local index = AtlasCFM and AtlasCFM.DataIndex
+    if not index or index.isIndexed then return end
+    if not index.isIndexing then index.CheckAndBuildIndex() end
+    if not index.isIndexing then return end
+
+    self.browser.rightHead:SetText("Sources still loading...")
+
+    if self.awaitingSourceIndex then return end
+    self.awaitingSourceIndex = true
+    index.RegisterCallback(function()
+        if M.browser and M.browser:IsShown() and M.browserSelected then
+            M:SelectBrowserItem(M.browserSelected)
+        end
+    end)
 end
 
 function M:SortSearchResults(rows)

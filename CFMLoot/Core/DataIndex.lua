@@ -114,6 +114,12 @@ function DataIndex.RegisterCallback(func)
     table.insert(DataIndex.callbacks, func)
 end
 
+-- One bad record must not stop the index: everything after it would read as "no source".
+local function guarded(func, a, b)
+    local ok, err = pcall(func, a, b)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
 -- Internal: Notify callbacks
 local function NotifyCallbacks()
     for _, func in ipairs(DataIndex.callbacks) do
@@ -369,7 +375,7 @@ local function indexProfItemsAsync(spellList, profLookup, typeName, done)
                 return
             end
             cursor = spellID
-            ProcessOneSpell(spellID, data)
+            guarded(ProcessOneSpell, spellID, data)
             count = count + 1
         end
         AtlasCFM.Timer.Start(0.05, RunBatch)
@@ -768,7 +774,7 @@ function DataIndex.BuildIndex(incremental)
             local n = table.getn(lootKeys)
             while currentKeyIndex <= n and count < CHUNK_SIZE do
                 local key = lootKeys[currentKeyIndex]
-                IndexOneLootTable(key)
+                guarded(IndexOneLootTable, key)
                 currentKeyIndex = currentKeyIndex + 1
                 count = count + 1
             end

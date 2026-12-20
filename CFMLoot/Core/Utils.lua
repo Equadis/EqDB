@@ -47,7 +47,9 @@ local function OnTimerUpdate()
 
     -- Execute callbacks after updating state to prevent re-entrancy issues
     for i = 1, table.getn(expiredCallbacks) do
-        pcall(expiredCallbacks[i])
+        local ok, err = pcall(expiredCallbacks[i])
+        -- shown, not swallowed: a callback that dies ends whatever chain it was in
+        if not ok and geterrorhandler then geterrorhandler()(err) end
     end
 
     if table.getn(activeTimers) == 0 then
